@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>OrderFlow</title>
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f1f5f9;
+            color: #1e293b;
+        }
+
+        header {
+            background: #0f172a;
+            color: white;
+            padding: 20px 32px;
+            font-size: 24px;
+            font-weight: bold;
+        }
+
+        main {
+            max-width: 1200px;
+            margin: 32px auto;
+            padding: 24px;
+            background: white;
+            border-radius: 8px;
+        }
+
+        button {
+            padding: 10px 16px;
+            background: #0f766e;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+
+        th, td {
+            padding: 12px;
+            border-bottom: 1px solid #e2e8f0;
+            text-align: left;
+        }
+
+        th {
+            background: #f8fafc;
+        }
+
+        #message {
+            margin-top: 16px;
+        }
+    </style>
+</head>
+<body>
+    <header>OrderFlow</header>
+
+    <main>
+        <h1>Customer Orders</h1>
+        <button id="refresh">Refresh Orders</button>
+        <p id="message" role="status">Loading orders...</p>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Order Number</th>
+                    <th>Customer</th>
+                    <th>Order Status</th>
+                    <th>Fulfillment Status</th>
+                    <th>Sync Status</th>
+                </tr>
+            </thead>
+            <tbody id="orders"></tbody>
+        </table>
+    </main>
+
+    <script>
+        async function loadOrders() {
+            const table = document.getElementById("orders");
+            const message = document.getElementById("message");
+            const button = document.getElementById("refresh");
+
+            button.disabled = true;
+            table.replaceChildren();
+            message.textContent = "Loading orders...";
+
+            try {
+                const response = await fetch("/api/orders");
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+
+                const orders = await response.json();
+
+                for (const order of orders) {
+                    const row = table.insertRow();
+
+                    const values = [
+                        order.order_number,
+                        order.customer_name,
+                        order.status,
+                        order.fulfillment_status ?? "Not available",
+                        order.sync_status
+                    ];
+
+                    for (const value of values) {
+                        row.insertCell().textContent = value;
+                    }
+                }
+
+                message.textContent =
+                    `${orders.length} orders loaded successfully.`;
+
+            } catch (error) {
+                message.textContent =
+                    `Unable to load orders: ${error.message}`;
+
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        document.getElementById("refresh")
+            .addEventListener("click", loadOrders);
+
+        loadOrders();
+    </script>
+</body>
+</html>
