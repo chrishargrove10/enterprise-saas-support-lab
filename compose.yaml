@@ -8,6 +8,7 @@ services:
       POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Set app password in .env}
       ORDERFLOW_VIEWER_PASSWORD: ${ORDERFLOW_VIEWER_PASSWORD:?Set viewer password}
       ORDERFLOW_OPERATOR_PASSWORD: ${ORDERFLOW_OPERATOR_PASSWORD:?Set operator password}
+      
     ports:
       - "127.0.0.1:5433:5432"
     volumes:
@@ -30,11 +31,19 @@ services:
       DB_NAME: orderflow
       DB_USER: orderflow_app
       DB_PASSWORD: ${POSTGRES_APP_PASSWORD:?Set app password in .env}
+      FULFILLMENT_API_URL: http://fulfillment:8001
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy
+
+  fulfillment:
+    build: ./fulfillment-api
+    environment:
+      FULFILLMENT_DELAY_SECONDS: ${FULFILLMENT_DELAY_SECONDS:-0}
+    ports:
+      - "127.0.0.1:8001:8001"
 
 volumes:
   postgres_data:

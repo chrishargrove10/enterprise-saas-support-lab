@@ -150,6 +150,9 @@
             </select>
 
             <button id="saveOrder" type="submit">Save Update</button>
+            <button id="syncOrder" type="button" disabled>
+                Sync Fulfillment
+            </button>
         </form>
 
         <table>
@@ -292,6 +295,7 @@
             syncSelectedStatus();
 
             $("saveOrder").disabled = orders.length === 0;
+            $("syncOrder").disabled = orders.length === 0;
 
             setMessage(
                 "ordersMessage",
@@ -303,6 +307,7 @@
             $("orderRows").replaceChildren();
             $("orderSelect").replaceChildren();
             $("saveOrder").disabled = true;
+            $("syncOrder").disabled = true;
             handleError(error);
         }
     }
@@ -385,6 +390,7 @@
 
         } finally {
             $("saveOrder").disabled = orders.length === 0;
+            $("syncOrder").disabled = orders.length === 0;
         }
     });
 
@@ -402,6 +408,46 @@
         }
     }
 
+    $("syncOrder").addEventListener("click", async () => {
+    const orderNumber = $("orderSelect").value;
+
+    if (!orderNumber) return;
+
+    $("syncOrder").disabled = true;
+
+    setMessage(
+        "ordersMessage",
+        `Synchronizing ${orderNumber}...`
+    );
+
+    try {
+        const result = await api(
+            `/api/orders/${encodeURIComponent(orderNumber)}/sync`,
+            {
+                method: "POST"
+            }
+        );
+
+        await loadOrders();
+
+        if (orders.length > 0) {
+            setMessage(
+                "ordersMessage",
+                `${orderNumber} synchronized: ${result.fulfillment_status}.`
+            );
+        }
+
+    } catch (error) {
+        if (error.status === 502 || error.status === 504) {
+            await loadOrders();
+        }
+
+        handleError(error);
+
+    } finally {
+        $("syncOrder").disabled = orders.length === 0;
+    }
+});
     initialize();
 </script>
 

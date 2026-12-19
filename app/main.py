@@ -9,6 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, SecretStr
 import hashlib
 import secrets
+import httpx
 
 
 app = FastAPI(title="OrderFlow API")
@@ -289,6 +290,119 @@ def update_order(
 
     except psycopg.OperationalError:
         logger.error("Database connection failed during order update")
+
+        raise HTTPException(
+            status_code=503,
+            detail="Database unavailable",
+        )
+
+class FulfillmentResponse(BaseModel):
+    fulfillment_ref: str
+    status: Literal[
+        "pending",
+        "in_transit",
+        "delivered",
+        "cancelled",
+    ]
+
+
+def mark_sync_failed(order_number: str):
+    with get_connection() as conn:
+        conn.execute(
+            """
+            UPDATE orders
+            SET sync_status = 'failed'
+            WHERE order_number = %s
+            """,
+            (order_number,),
+        )
+
+
+@app.post("/api/orders/{order_number}/sync")
+def sync_order(
+    order_number: str,
+    user: dict = Depends(require_operator),
+):
+    try:
+        with get_connection() as conn:
+            order = conn.execute(
+                """
+                SELECT fulfillment_ref
+                FROM orders
+                WHERE order_number = %s
+                """,
+                (order_number,),
+            ).fetchone()
+
+        if not order:
+            raise HTTPException(
+                status_code=404,
+                detail="Order not found",
+            )
+
+        reference = order["fulfillment_ref"]
+        base_url = os.environ["FULFILLMENT_API_URL"]
+
+        try:
+            response = httpx.get(
+                f"{base_url}/api/fulfillments/{reference}",
+                timeout=3.0,
+            )
+
+            response.raise_for_status()
+
+            fulfillment = FulfillmentResponse.model_validate(
+                response.json()
+            )
+
+            if fulfillment.fulfillment_ref != reference:
+                raise ValueError("Fulfillment reference mismatch")
+
+        except httpx.TimeoutException:
+            mark_sync_failed(order_number)
+            logger.warning(
+                "Fulfillment timeout for %s",
+                order_number,
+            )
+
+            raise HTTPException(
+                status_code=504,
+                detail="Fulfillment provider timed out",
+            )
+
+        except (httpx.HTTPError, ValueError):
+            mark_sync_failed(order_number)
+            logger.warning(
+                "Fulfillment request failed for %s",
+                order_number,
+            )
+
+            raise HTTPException(
+                status_code=502,
+                detail="Fulfillment provider error",
+            )
+
+        with get_connection() as conn:
+            result = conn.execute(
+                """
+                UPDATE orders
+                SET fulfillment_status = %s,
+                    sync_status = 'synced',
+                    last_synced_at = NOW()
+                WHERE order_number = %s
+                RETURNING
+                    order_number,
+                    fulfillment_status,
+                    sync_status,
+                    last_synced_at
+                """,
+                (fulfillment.status, order_number),
+            ).fetchone()
+
+        return result
+
+    except psycopg.OperationalError:
+        logger.error("Database connection failed during sync")
 
         raise HTTPException(
             status_code=503,
