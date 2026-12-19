@@ -4,7 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>OrderFlow</title>
+
     <style>
+        * { box-sizing: border-box; }
+
         body {
             margin: 0;
             font-family: Arial, sans-serif;
@@ -13,34 +16,61 @@
         }
 
         header {
-            background: #0f172a;
+            background: #1e293b;
             color: white;
-            padding: 20px 32px;
-            font-size: 24px;
-            font-weight: bold;
+            padding: 18px 28px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
         }
 
         main {
-            max-width: 1200px;
+            max-width: 1400px;
             margin: 32px auto;
             padding: 24px;
+        }
+
+        section {
             background: white;
+            padding: 28px;
             border-radius: 8px;
         }
 
+        #loginPanel {
+            max-width: 420px;
+            margin: 40px auto;
+        }
+
+        label {
+            display: block;
+            margin: 12px 0 6px;
+        }
+
+        input, select {
+            padding: 10px;
+            border: 1px solid #cbd5e1;
+            border-radius: 5px;
+        }
+
+        input { width: 100%; }
+
         button {
-            padding: 10px 16px;
             background: #0f766e;
             color: white;
             border: none;
+            padding: 10px 16px;
             border-radius: 5px;
             cursor: pointer;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
         }
 
         table {
             width: 100%;
             border-collapse: collapse;
-            margin-top: 20px;
         }
 
         th, td {
@@ -49,22 +79,78 @@
             text-align: left;
         }
 
-        th {
-            background: #f8fafc;
+        th { background: #f8fafc; }
+
+        #orderEditor {
+            background: #f1f5f9;
+            padding: 16px;
+            border-radius: 6px;
+            margin: 20px 0;
         }
 
-        #message {
-            margin-top: 16px;
-        }
+        .error { color: #b91c1c; }
+
+        [hidden] { display: none !important; }
     </style>
 </head>
-<body>
-    <header>OrderFlow</header>
 
-    <main>
-        <h1>Customer Orders</h1>
-        <button id="refresh">Refresh Orders</button>
-        <p id="message" role="status">Loading orders...</p>
+<body>
+
+<header>
+    <strong>OrderFlow</strong>
+    <div>
+        <span id="userIdentity"></span>
+        <button id="logoutButton" hidden>Log out</button>
+    </div>
+</header>
+
+<main>
+
+    <section id="loginPanel" hidden>
+        <h2>Sign in</h2>
+
+        <form id="loginForm">
+            <label for="username">Username</label>
+            <input id="username" autocomplete="username" required>
+
+            <label for="password">Password</label>
+            <input
+                id="password"
+                type="password"
+                autocomplete="current-password"
+                required
+            >
+
+            <p id="loginMessage" role="status"></p>
+
+            <button id="loginButton" type="submit">Sign in</button>
+        </form>
+    </section>
+
+    <section id="ordersPanel" hidden>
+
+        <h2>Customer Orders</h2>
+
+        <button id="refreshButton">Refresh Orders</button>
+
+        <p id="ordersMessage" role="status"></p>
+
+        <form id="orderEditor" hidden>
+            <h3>Update Order Status</h3>
+
+            <label for="orderSelect">Order</label>
+            <select id="orderSelect" required></select>
+
+            <label for="statusSelect">New status</label>
+            <select id="statusSelect">
+                <option value="pending">Pending</option>
+                <option value="processing">Processing</option>
+                <option value="fulfilled">Fulfilled</option>
+                <option value="cancelled">Cancelled</option>
+            </select>
+
+            <button id="saveOrder" type="submit">Save Update</button>
+        </form>
 
         <table>
             <thead>
@@ -76,61 +162,248 @@
                     <th>Sync Status</th>
                 </tr>
             </thead>
-            <tbody id="orders"></tbody>
+
+            <tbody id="orderRows"></tbody>
         </table>
-    </main>
 
-    <script>
-        async function loadOrders() {
-            const table = document.getElementById("orders");
-            const message = document.getElementById("message");
-            const button = document.getElementById("refresh");
+    </section>
 
-            button.disabled = true;
-            table.replaceChildren();
-            message.textContent = "Loading orders...";
+</main>
 
-            try {
-                const response = await fetch("/api/orders");
+<script>
+    const $ = id => document.getElementById(id);
+    let orders = [];
 
-                if (!response.ok) {
-                    throw new Error(`HTTP ${response.status}`);
-                }
+    function setMessage(id, message, isError = false) {
+        $(id).textContent = message;
+        $(id).classList.toggle("error", isError);
+    }
 
-                const orders = await response.json();
+    async function api(path, options = {}) {
+        const response = await fetch(path, {
+            credentials: "same-origin",
+            cache: "no-store",
+            ...options
+        });
 
-                for (const order of orders) {
-                    const row = table.insertRow();
+        const data = await response.json().catch(() => null);
 
-                    const values = [
-                        order.order_number,
-                        order.customer_name,
-                        order.status,
-                        order.fulfillment_status ?? "Not available",
-                        order.sync_status
-                    ];
+        if (!response.ok) {
+            const detail = typeof data?.detail === "string"
+                ? data.detail
+                : "Request failed";
 
-                    for (const value of values) {
-                        row.insertCell().textContent = value;
-                    }
-                }
+            const error = new Error(
+                `HTTP ${response.status}: ${detail}`
+            );
 
-                message.textContent =
-                    `${orders.length} orders loaded successfully.`;
-
-            } catch (error) {
-                message.textContent =
-                    `Unable to load orders: ${error.message}`;
-
-            } finally {
-                button.disabled = false;
-            }
+            error.status = response.status;
+            throw error;
         }
 
-        document.getElementById("refresh")
-            .addEventListener("click", loadOrders);
+        return data;
+    }
+
+    function showLogin(message = "", isError = false) {
+        $("loginPanel").hidden = false;
+        $("ordersPanel").hidden = true;
+        $("logoutButton").hidden = true;
+        $("userIdentity").textContent = "";
+        $("loginForm").reset();
+
+        orders = [];
+        $("orderRows").replaceChildren();
+        $("orderSelect").replaceChildren();
+
+        setMessage("loginMessage", message, isError);
+    }
+
+    function showOrders(user) {
+        $("loginPanel").hidden = true;
+        $("ordersPanel").hidden = false;
+        $("logoutButton").hidden = false;
+
+        $("userIdentity").textContent =
+            `${user.username} (${user.role})`;
+
+        $("orderEditor").hidden = user.role !== "operator";
 
         loadOrders();
-    </script>
+    }
+
+    function handleError(error) {
+        if (error.status === 401) {
+            showLogin("Please sign in again.", true);
+        } else {
+            setMessage("ordersMessage", error.message, true);
+        }
+    }
+
+    function syncSelectedStatus() {
+        const selected = orders.find(
+            order => order.order_number === $("orderSelect").value
+        );
+
+        if (selected) {
+            $("statusSelect").value = selected.status;
+        }
+    }
+
+    async function loadOrders() {
+        const previousSelection = $("orderSelect").value;
+
+        try {
+            orders = await api("/api/orders?limit=50");
+
+            $("orderRows").replaceChildren();
+            $("orderSelect").replaceChildren();
+
+            for (const order of orders) {
+                const row = document.createElement("tr");
+
+                const values = [
+                    order.order_number,
+                    order.customer_name,
+                    order.status,
+                    order.fulfillment_status ?? "Not available",
+                    order.sync_status
+                ];
+
+                for (const value of values) {
+                    const cell = document.createElement("td");
+                    cell.textContent = value;
+                    row.appendChild(cell);
+                }
+
+                $("orderRows").appendChild(row);
+
+                const option = document.createElement("option");
+                option.value = order.order_number;
+                option.textContent = order.order_number;
+                $("orderSelect").appendChild(option);
+            }
+
+            if (orders.some(
+                order => order.order_number === previousSelection
+            )) {
+                $("orderSelect").value = previousSelection;
+            }
+
+            syncSelectedStatus();
+
+            $("saveOrder").disabled = orders.length === 0;
+
+            setMessage(
+                "ordersMessage",
+                `${orders.length} orders loaded successfully.`
+            );
+
+        } catch (error) {
+            orders = [];
+            $("orderRows").replaceChildren();
+            $("orderSelect").replaceChildren();
+            $("saveOrder").disabled = true;
+            handleError(error);
+        }
+    }
+
+    $("loginForm").addEventListener("submit", async event => {
+        event.preventDefault();
+        $("loginButton").disabled = true;
+
+        try {
+            const user = await api("/api/auth/login", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    username: $("username").value,
+                    password: $("password").value
+                })
+            });
+
+            $("loginForm").reset();
+            showOrders(user);
+
+        } catch (error) {
+            $("password").value = "";
+            setMessage("loginMessage", error.message, true);
+
+        } finally {
+            $("loginButton").disabled = false;
+        }
+    });
+
+    $("logoutButton").addEventListener("click", async () => {
+        try {
+            await api("/api/auth/logout", {
+                method: "POST"
+            });
+
+            showLogin("You have been signed out.");
+
+        } catch (error) {
+            handleError(error);
+        }
+    });
+
+    $("refreshButton").addEventListener("click", loadOrders);
+
+    $("orderSelect").addEventListener(
+        "change",
+        syncSelectedStatus
+    );
+
+    $("orderEditor").addEventListener("submit", async event => {
+        event.preventDefault();
+
+        const orderNumber = $("orderSelect").value;
+
+        if (!orderNumber) return;
+
+        $("saveOrder").disabled = true;
+
+        try {
+            await api(
+                `/api/orders/${encodeURIComponent(orderNumber)}`,
+                {
+                    method: "PATCH",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        status: $("statusSelect").value
+                    })
+                }
+            );
+
+            await loadOrders();
+
+        } catch (error) {
+            handleError(error);
+
+        } finally {
+            $("saveOrder").disabled = orders.length === 0;
+        }
+    });
+
+    async function initialize() {
+        try {
+            const user = await api("/api/auth/me");
+            showOrders(user);
+
+        } catch (error) {
+            if (error.status === 401) {
+                showLogin();
+            } else {
+                showLogin(error.message, true);
+            }
+        }
+    }
+
+    initialize();
+</script>
+
 </body>
 </html>
