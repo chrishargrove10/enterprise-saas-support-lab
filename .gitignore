@@ -1,0 +1,19 @@
+# Local environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Logs and unsanitized diagnostic evidence
+*.log
+docs/evidence/raw/
+
+# Editor and operating system files
+.vscode/
+.DS_Store
+Thumbs.db
