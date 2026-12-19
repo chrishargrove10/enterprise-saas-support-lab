@@ -6,6 +6,8 @@ services:
       POSTGRES_USER: orderflow_admin
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set password in .env}
       POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Set app password in .env}
+      ORDERFLOW_VIEWER_PASSWORD: ${ORDERFLOW_VIEWER_PASSWORD:?Set viewer password}
+      ORDERFLOW_OPERATOR_PASSWORD: ${ORDERFLOW_OPERATOR_PASSWORD:?Set operator password}
     ports:
       - "127.0.0.1:5433:5432"
     volumes:
@@ -13,6 +15,7 @@ services:
       - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./database/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
       - ./database/roles.sql:/docker-entrypoint-initdb.d/03-roles.sql:ro
+      - ./database/auth.sql:/docker-entrypoint-initdb.d/04-auth.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U orderflow_admin -d orderflow"]
       interval: 10s
