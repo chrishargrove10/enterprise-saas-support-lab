@@ -10,9 +10,11 @@ from pydantic import BaseModel, SecretStr
 import hashlib
 import secrets
 import httpx
+from monitoring_metrics import install_metrics
 
 
 app = FastAPI(title="OrderFlow API")
+install_metrics(app)
 logger = logging.getLogger("uvicorn.error")
 
 

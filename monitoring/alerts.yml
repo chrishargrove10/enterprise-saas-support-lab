@@ -1,0 +1,29 @@
+groups:
+  - name: orderflow_alerts
+    rules:
+      - alert: OrderFlowUnavailable
+        expr: up{job="orderflow"} == 0
+        for: 10s
+        labels:
+          severity: critical
+        annotations:
+          summary: "OrderFlow metrics endpoint is unreachable"
+          description: "Prometheus cannot scrape the OrderFlow application."
+
+      - alert: FulfillmentIntegrationFailure
+        expr: sum by (status_code) (increase(orderflow_http_requests_total{job="orderflow",route=~"/api/orders/.+/sync",status_code=~"502|504"}[2m])) > 0
+        for: 10s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Fulfillment integration failure"
+          description: "OrderFlow recorded HTTP {{ $labels.status_code }} during fulfillment synchronization."
+
+      - alert: OrderFlowNotReady
+        expr: probe_success{job="orderflow-readiness"} == 0 and on() (up{job="orderflow"} == 1)
+        for: 10s
+        labels:
+          severity: critical
+        annotations:
+          summary: "OrderFlow is running but not ready"
+          description: "The application is reachable, but its readiness check failed."
